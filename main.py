@@ -1,6 +1,6 @@
 import marimo
 
-__generated_with = "0.25.2"
+__generated_with = "0.24.2"
 app = marimo.App()
 
 
@@ -9,6 +9,7 @@ def _(mo):
     mo.md(r"""
     # A Spatial and Functional Analysis of Electric Vehicle Charging Infrastructure: A Case Study of Styria
     Inspired by A Spatial and Functional Analysis of Electric Vehicle Charging Infrastructure: A Case Study of Lombardy (FEDERICO SILVESTRI AND MICHELA LONGO, 2026)
+    ### GROUP 1: Matthias Gosch, Ivan Ivanovic, Lorenz Müller, Lea Pietrek
     """)
     return
 
@@ -26,7 +27,6 @@ def _():
     import os
     import matplotlib.pyplot as plt
     from matplotlib.lines import Line2D
-    import leafmap.kepler as leafmap
     from sklearn.cluster import DBSCAN
     from shapely.geometry import Polygon, box, MultiPoint
     from pathlib import Path
@@ -57,6 +57,8 @@ def _(ox):
 def _(mo):
     mo.md(r"""
     ### Charging Stations
+
+    https://www.ladestellen.at/#/electric
     """)
     return
 
@@ -1573,8 +1575,6 @@ def _(
     _fig.tight_layout(rect=[0, 0, 1, 0.94])
 
     _fig
-
-
     return
 
 

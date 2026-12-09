@@ -1,0 +1,71 @@
+
+[project]
+name = "gis-2-midterm"
+version = "0.1.0"
+description = "GIS 2 Midterm Project"
+requires-python = ">=3.14"
+
+dependencies = [
+    # Interactive notebooks
+    "marimo",
+
+    # Data analysis
+    "numpy",
+    "pandas",
+    "polars",
+    "scipy",
+    "scikit-learn",
+
+    # Visualization
+    "matplotlib",
+    "seaborn",
+    "plotly",
+
+    # GIS and geospatial analysis
+    "geopandas",
+    "shapely",
+    "pyproj",
+    "rasterio",
+    "pyogrio",
+    "affine",
+    "folium",
+    "leafmap",
+    "osmnx",
+    "h3",
+    "geojson",
+    "xyzservices",
+    "whitebox",
+    "whiteboxgui",
+
+    # Geospatial data formats and APIs
+    "pyarrow",
+    "duckdb",
+    "pystac",
+    "pystac-client",
+
+    # Other utilities
+    "requests",
+    "beautifulsoup4",
+    "gdown",
+    "openpyxl",
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "ruff",
+    "mypy",
+]
+
+[tool.ruff]
+line-length = 88
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.marimo.package_management]
+manager = "uv"
