@@ -1,6 +1,6 @@
 import marimo
 
-__generated_with = "0.24.2"
+__generated_with = "0.25.2"
 app = marimo.App()
 
 
@@ -354,81 +354,62 @@ def _(
     pois_centroids,
     streets_utm,
 ):
-    fig, axis = plt.subplots(figsize=(20, 20))
+    _fig, _ax = plt.subplots(figsize=(6.5, 6), layout="constrained")
 
-    # Plot boundary
-    boundary_utm.plot(
-        ax=axis,
-        facecolor="none",
-        edgecolor="black",
-        zorder=1
-    )
+    boundary_utm.boundary.plot(ax=_ax, color="black", linewidth=0.8, zorder=1)
 
     cities_utm.plot(
-        ax=axis,
-        facecolor="none",
-        edgecolor="black",
-        linewidth=0.5,
-        zorder=2
+        ax=_ax, facecolor="none", edgecolor="black", linewidth=0.2, alpha=0.5, zorder=2
     )
 
-    # Define road classes
-    road_classes = {
+    _road_classes = {
         "Highways": ["motorway", "motorway_link"],
         "Trunks": ["trunk", "trunk_link"],
         "Primary roads": ["primary", "primary_link"],
         "Secondary roads": ["secondary", "secondary_link"]
     }
 
-    # Define colours and line widths
-    road_styles = {
-        "Highways": {"color": "red", "linewidth": 2},
-        "Trunks": {"color": "orange", "linewidth": 1.5},
-        "Primary roads": {"color": "gold", "linewidth": 1},
-        "Secondary roads": {"color": "grey", "linewidth": 0.5}
+    _road_styles = {
+        "Highways": {"color": "red", "linewidth": 1},
+        "Trunks": {"color": "orange", "linewidth": 0.8},
+        "Primary roads": {"color": "gold", "linewidth": 0.6},
+        "Secondary roads": {"color": "grey", "linewidth": 0.3}
     }
 
-    # Plot roads
-    for road, types in road_classes.items():
-        streets_utm[streets_utm["fclass"].isin(types)].plot(
-            ax=axis,
-            label=road,
-            zorder=3,
-            alpha=0.7,
-            **road_styles[road]
-        )
-
-    # Plot POIs
+    for _road, _types in _road_classes.items():
+        _subset = streets_utm[streets_utm["fclass"].isin(_types)]
+        if not _subset.empty:
+            _subset.plot(
+                ax=_ax, label=_road, zorder=3, alpha=0.7, **_road_styles[_road]
+            )
     pois_centroids.plot(
-        ax=axis,
-        markersize=8,
-        color="blue",
-        edgecolor="black",
-        linewidth=0.3,
-        label="POIs",
-        zorder=4
+        ax=_ax, markersize=6, color="blue", edgecolor="white", linewidth=0.2,
+        alpha=0.8, label="POIs", zorder=5
     )
 
-    # Plot charging stations
     charging_stations_utm.plot(
-        ax=axis,
-        markersize=10,
-        color="red",
-        edgecolor="black",
-        label="Charging Stations",
-        alpha=0.8,
-        zorder=5
+        ax=_ax, markersize=5, color="yellow", edgecolor="black", linewidth=0.3,
+        alpha=0.9, label="Charging stations", zorder=4
     )
 
+    _legend = _fig.legend(
+        loc="outside lower center", ncols=3, fontsize=8,
+        frameon=False, handlelength=1.5, columnspacing=1
+    )
 
-    # Formatting
-    axis.legend(loc="best", fontsize=12)
-    axis.set_axis_off()
-    axis.set_aspect("equal")
+    # keep legend symbols readable despite the small map markers
+    for _handle in _legend.legend_handles:
+        if hasattr(_handle, "set_sizes"):
+            _handle.set_sizes([25])
+        _handle.set_alpha(1)
 
-    plt.tight_layout()
-    plt.show()
-    return (road_classes,)
+    _ax.set_axis_off()
+    _ax.set_aspect("equal")
+
+    _fig.savefig("output/overview_map.png", dpi=300)
+
+    _fig
+    return
 
 
 @app.cell(hide_code=True)
@@ -748,44 +729,32 @@ def _(
     charging_stations_utm,
     gpd,
     h3,
+    mo,
     plt,
     streets_utm,
 ):
-    # Convert Styria boundary to WGS84
+    # ---------------------------------
+    # H3 grid
+    # ---------------------------------
+
     boundary_wgs84 = boundary_utm.to_crs("EPSG:4326")
-
-    # Get boundary geometry
     styria_polygon = boundary_wgs84.geometry.union_all()
-
-    # Convert polygon to GeoJSON format
     styria_geojson = styria_polygon.__geo_interface__
 
-    # Generate H3 cells
     resolution = 7
-
-    hex_ids = h3.geo_to_cells(
-        styria_geojson,
-        resolution
-    )
+    hex_ids = h3.geo_to_cells(styria_geojson, resolution)
 
     print(f"Number of H3 hexagons: {len(hex_ids)}")
 
-    # Create H3 hexagon polygons
     hex_grid = gpd.GeoDataFrame(
         {"hex_id": list(hex_ids)},
         geometry=[
-            Polygon(
-                [(lng, lat) for lat, lng in h3.cell_to_boundary(hex_id)]
-            )
+            Polygon([(lng, lat) for lat, lng in h3.cell_to_boundary(hex_id)])
             for hex_id in hex_ids
         ],
         crs="EPSG:4326"
-    )
+    ).to_crs(CRS)
 
-    # Project hexagons to UTM
-    hex_grid = hex_grid.to_crs(CRS)
-
-    # Calculate hexagon areas in km²
     hex_grid["area_km2"] = hex_grid.geometry.area / 1_000_000
 
 
@@ -796,14 +765,12 @@ def _(
     charging_wgs84 = charging_stations_utm.to_crs("EPSG:4326")
 
     charging_wgs84["hex_id"] = charging_wgs84.geometry.apply(
-        lambda point: h3.latlng_to_cell(
-            point.y,
-            point.x,
-            resolution
-        )
+        lambda point: h3.latlng_to_cell(point.y, point.x, resolution)
     )
 
-    # Count charging stations per H3 cell
+    _outside = (~charging_wgs84["hex_id"].isin(hex_grid["hex_id"])).sum()
+    print(f"Stations not covered by the H3 grid: {_outside}")
+
     station_counts = (
         charging_wgs84
         .groupby("hex_id")
@@ -811,43 +778,27 @@ def _(
         .reset_index(name="charging_station_count")
     )
 
-    # Join counts to the H3 grid
-    hex_grid_analysis = hex_grid.merge(
-        station_counts,
-        on="hex_id",
-        how="left"
-    )
+    hex_grid_analysis = hex_grid.merge(station_counts, on="hex_id", how="left")
 
-    # Fill cells without charging stations
     hex_grid_analysis["charging_station_count"] = (
-        hex_grid_analysis["charging_station_count"]
-        .fillna(0)
-        .astype(int)
+        hex_grid_analysis["charging_station_count"].fillna(0).astype(int)
     )
 
-    # Calculate station density
     hex_grid_analysis["stations_per_km2"] = (
-        hex_grid_analysis["charging_station_count"]
-        / hex_grid_analysis["area_km2"]
+        hex_grid_analysis["charging_station_count"] / hex_grid_analysis["area_km2"]
     )
 
 
     # ---------------------------------
-    # Visualisation: Four maps
+    # Figure 1: Road network + H3 grid
     # ---------------------------------
 
-    _fig, _axes = plt.subplots(2, 2, figsize=(18, 16))
-
-    # Plot 1: H3 grid outline
-    # Plot boundary
-    boundary_utm.plot(
-        ax=_axes[0, 0],
-        facecolor="none",
-        edgecolor="black",
-        zorder=1
+    _fig_top, (_ax_roads, _ax_grid) = plt.subplots(
+        1, 2, figsize=(13.33, 6), layout="constrained"
     )
 
-    # Define road classes
+    boundary_utm.boundary.plot(ax=_ax_roads, color="black", linewidth=1, zorder=1)
+
     _road_classes = {
         "Highways": ["motorway", "motorway_link"],
         "Trunks": ["trunk", "trunk_link"],
@@ -855,7 +806,6 @@ def _(
         "Secondary roads": ["secondary", "secondary_link"]
     }
 
-    # Define colours and line widths
     _road_styles = {
         "Highways": {"color": "red", "linewidth": 2},
         "Trunks": {"color": "orange", "linewidth": 1.5},
@@ -864,112 +814,68 @@ def _(
     }
 
     for _road, _types in _road_classes.items():
-        streets_utm[streets_utm["fclass"].isin(_types)].plot(
-            ax=_axes[0, 0],
-            label=_road,
-            zorder=3,
-            alpha=0.7,
-            **_road_styles[_road]
-        )
+        _subset = streets_utm[streets_utm["fclass"].isin(_types)]
+        if not _subset.empty:
+            _subset.plot(
+                ax=_ax_roads, label=_road, zorder=3, alpha=0.7, **_road_styles[_road]
+            )
 
-    _axes[0, 0].set_title("Road Network")
-    _axes[0, 0].set_axis_off()
-
-
-    # ---------------------------------
-    # Plot 2: Charging station count
-    # ---------------------------------
-
-    hex_grid_analysis.plot(
-        column="charging_station_count",
-        ax=_axes[1, 1],
-        cmap="YlOrRd",
-        legend=True,
-        linewidth=0.2,
-        edgecolor="grey"
-    )
-
-    boundary_utm.boundary.plot(
-        ax=_axes[1, 1],
-        color="black",
-        linewidth=1
-    )
-
-    _axes[1, 1].set_title("Charging Station Count")
-    _axes[1, 1].set_axis_off()
-
-
-
-    # ---------------------------------
-    # Plot 3: Charging station density
-    # ---------------------------------
-
-    hex_grid_analysis.plot(
-        column="stations_per_km2",
-        ax=_axes[1, 0],
-        cmap="plasma",
-        legend=True,
-        linewidth=0.2,
-        edgecolor="grey"
-    )
-
-    boundary_utm.boundary.plot(
-        ax=_axes[1, 0],
-        color="black",
-        linewidth=1
-    )
-
-    _axes[1, 0].set_title("Charging Station Density (per km²)")
-    _axes[1, 0].set_axis_off()
-
-
-    # ---------------------------------
-    # Plot 4: H3 grid and Styria boundary only
-    # ---------------------------------
+    _ax_roads.legend(loc="upper left", fontsize=8, frameon=False)
+    _ax_roads.set_title("Road Network")
+    _ax_roads.set_axis_off()
 
     hex_grid.plot(
-        ax=_axes[0, 1],
-        facecolor="none",
-        edgecolor="grey",
-        linewidth=0.4,
-        zorder=2
+        ax=_ax_grid, facecolor="none", edgecolor="grey", linewidth=0.4, zorder=2
     )
+    boundary_utm.boundary.plot(ax=_ax_grid, color="black", linewidth=1.5, zorder=3)
+    _ax_grid.set_title(f"H3 Hexagonal Grid (Resolution {resolution})")
+    _ax_grid.set_axis_off()
 
-    boundary_utm.boundary.plot(
-        ax=_axes[0, 1],
-        color="black",
-        linewidth=1.5,
-        zorder=3
-    )
-
-    _axes[0, 1].set_title("H3 Hexagonal Grid (Resolution 7)")
-    _axes[0, 1].set_axis_off()
+    _fig_top.suptitle("Road Network and H3 Grid in Styria", fontsize=16)
 
 
     # ---------------------------------
-    # Overall figure formatting
+    # Figure 2: Density + count
     # ---------------------------------
 
-    _fig.suptitle(
+    _fig_bottom, (_ax_density, _ax_count) = plt.subplots(
+        1, 2, figsize=(13.33, 6), layout="constrained"
+    )
+
+    _maps = [
+        (_ax_density, "stations_per_km2", "plasma", "Charging Station Density (per km²)"),
+        (_ax_count, "charging_station_count", "YlOrRd", "Charging Station Count"),
+    ]
+
+    for _ax, _column, _cmap, _title in _maps:
+        hex_grid_analysis.plot(
+            column=_column,
+            ax=_ax,
+            cmap=_cmap,
+            legend=True,
+            legend_kwds={"shrink": 0.6},
+            linewidth=0.2,
+            edgecolor="grey"
+        )
+        boundary_utm.boundary.plot(ax=_ax, color="black", linewidth=1)
+        _ax.set_title(_title)
+        _ax.set_axis_off()
+
+    _fig_bottom.suptitle(
         "Spatial Distribution of EV Charging Infrastructure in Styria\n"
-        "1 Hexagon ≈ 5.16 km²",
+        f"1 Hexagon ≈ {hex_grid['area_km2'].mean():.2f} km²",
         fontsize=16
     )
 
-    _fig.tight_layout(rect=[0, 0, 1, 0.94])
 
-    _fig
-    return
+    # ---------------------------------
+    # Save and display
+    # ---------------------------------
 
+    _fig_top.savefig("output/roads_h3_grid.png", dpi=300)
+    _fig_bottom.savefig("output/charging_distribution.png", dpi=300)
 
-@app.cell(hide_code=True)
-def _(mo):
-    mo.md(r"""
-    ### TO DO
-    - Implement Scoring System from scoring system
-    - better documentation
-    - map creation
-    """)
+    mo.vstack([_fig_top, _fig_bottom])
     return
 
 
